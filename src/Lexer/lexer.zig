@@ -9,8 +9,13 @@ const ArrayList = std.ArrayList(Token);
 pub const TokenError = error {
     InvalidToken,
     FailedToRead,
-    InvalidSyntax,
     UnterminatedString,
+};
+
+pub const SyntaxError = error {
+    UnclosedBlock,
+    MissingSemicolon,
+    MismatchedEnclosingDelimiter,
 };
 
 ///Type variants for a given Token
@@ -126,7 +131,7 @@ fn normalize_val(string: []u8) ?[]u8 {
 
 ///Examine the source code in file_name.cas and assign
 ///tokens to a list, returning the list
-pub fn tokenize(file_name: []const u8, io: Io, allocator: std.mem.Allocator) TokenError!ArrayList {
+pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem.Allocator) !ArrayList {
     const file = Io.Dir.cwd().openFile(io, file_name, .{}) catch return TokenError.FailedToRead;
     defer file.close(io);
 
@@ -140,6 +145,11 @@ pub fn tokenize(file_name: []const u8, io: Io, allocator: std.mem.Allocator) Tok
     while (true) {
         const line = reader.takeDelimiterInclusive('\n') catch |err| {
             if (err == error.EndOfStream) break;
+            diag.* = .{
+                .line = line_number,
+                .char = 0,
+                .msg = "EOF not found"
+            };
             return TokenError.FailedToRead;
         };
 
@@ -152,7 +162,14 @@ pub fn tokenize(file_name: []const u8, io: Io, allocator: std.mem.Allocator) Tok
                 '0'...'9' => consume_num(line, index + 1),
                 'a'...'z', 'A'...'Z', '_' => consume_ident(line, index + 1),
                 '/' => consume_slash(line, index + 1),
-                '"' => try consume_string(line, index + 1),
+                '"' => consume_string(line, index + 1) catch |err| {
+                    diag.* = .{
+                        .line = line_number,
+                        .char = char_number,
+                        .msg = if (err == TokenError.UnterminatedString) "Unterminated string literal" else "Unknown error when parsing string token"
+                    };
+                    return err;
+                },
                 '=' => consume_equal(line, index + 1),
                 '<' => consume_less(line, index + 1),
                 '>' => consume_greater(line, index + 1),
@@ -183,17 +200,10 @@ pub fn tokenize(file_name: []const u8, io: Io, allocator: std.mem.Allocator) Tok
             };
 
             if (res.get_keyword_from_reserved()) |_| {
-                res = Token {
-                    .tok_type = .Reserved,
-                    .val = res.val,
-                    .line = res.line,
-                    .char = res.char
-                };
+                res.tok_type = .Reserved;
             }
 
-            tokens.append(allocator, res) catch {
-                return TokenError.FailedToRead;
-            };
+            try tokens.append(allocator, res);
 
             index = token_tuple.@"1";
             char_number = index + 1;
@@ -201,7 +211,7 @@ pub fn tokenize(file_name: []const u8, io: Io, allocator: std.mem.Allocator) Tok
         line_number += 1;
     }
     
-    //try parse_syntax(tokens.items);
+    try parse_syntax(diag, tokens.items);
     return tokens;
 }
 
@@ -273,9 +283,75 @@ fn consume_greater(greater: []const u8, index: usize) struct {Type, usize} {
 
 ///Perform preliminary scan of the Token stream for
 ///mistakes in fundamental syntax, raising 
-///InvalidSyntaxError if one is found
-fn parse_syntax(stream: []Token) TokenError!void {
-    _ = stream;
+///SyntaxError if one is found
+fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
+    var last_token: Token = undefined;
+    var prev_braces: std.ArrayList(Token) = .empty;
+    var open: usize = 0;
+    for (stream) |token| {
+        if (token.tok_type == .Newline
+            and last_token.tok_type != .Semi
+            and last_token.tok_type != .LeftBrace) {
+            
+            diag.* = .{
+                .line = token.line,
+                .char = token.char,
+                .msg = "Missing semicolon at end of statement"
+            };
 
-    return TokenError.InvalidSyntax;
+            return SyntaxError.MissingSemicolon;
+        }
+
+        const allocator = std.heap.page_allocator;
+
+        switch(token.tok_type) {
+            .LeftBrace, .LeftBracket, .LeftParen => {
+                open += 1;
+
+                prev_braces.append(allocator, token) catch unreachable;
+            },
+            .RightBrace => {
+                const last = prev_braces.getLast();
+                if (last.tok_type != .LeftBrace) {
+                    diag.* = .{
+                        .line = last.line,
+                        .char = last.char,
+                        .msg = "Opening delimiter has no closing equivalent"
+                    };
+                    return SyntaxError.MismatchedEnclosingDelimiter;
+                } else {
+                    _ = prev_braces.pop();
+                }
+            },
+            .RightBracket => {
+                const last = prev_braces.getLast();
+                if (last.tok_type != .LeftBracket) {
+                    diag.* = .{
+                        .line = last.line,
+                        .char = last.char,
+                        .msg = "Opening delimiter has no closing equivalent"
+                    };
+                    return SyntaxError.MismatchedEnclosingDelimiter;
+                } else {
+                    _ = prev_braces.pop();
+                }
+            },
+            .RightParen => {
+                const last = prev_braces.getLast();
+                if (last.tok_type != .LeftParen) {
+                    diag.* = .{
+                        .line = last.line,
+                        .char = last.char,
+                        .msg = "Opening delimiter has no closing equivalent"
+                    };
+                    return SyntaxError.MismatchedEnclosingDelimiter;
+                } else {
+                    _ = prev_braces.pop();
+                }
+            },
+            else => {}
+        }
+
+        last_token = token;
+    }
 }

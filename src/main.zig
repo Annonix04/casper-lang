@@ -2,12 +2,19 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Io = std.Io;
 
+const Diag = struct {
+    line: usize,
+    char: usize,
+    msg: ?[]const u8,
+};
+
 const Console = @import("console").Console;
 
 const lexer = @import("lexer");
 const Token = lexer.Token;
 const Type = lexer.Type;
 const TokenError = lexer.TokenError;
+const SyntaxError = lexer.SyntaxError;
 
 const String = []const u8;
 const StringArray = []const String;
@@ -57,8 +64,10 @@ pub fn main(init: std.process.Init) !void {
     const args = try init.minimal.args.toSlice(arena);
     const io = init.io;
 
+    var diag: Diag = undefined;
+
     var console: Console = try .new(io, arena);
-    parse_args(args[1..], io, arena) catch |err| {
+    parse_args(&diag, args[1..], io, arena) catch |err| {
         switch(err) {
             CLIError.InvalidExtension => {
                 console.println("[CLI_ERROR]: Incorrect file format\n", .{});
@@ -72,7 +81,7 @@ pub fn main(init: std.process.Init) !void {
                 console.println("[CLI_ERROR]: Missing flag parameter\n", .{});
                 console.println("(Make sure to specify arguments, i.e. '--dest output/path')", .{});
             },
-            TokenError.InvalidSyntax => {},
+            TokenError.UnterminatedString => {},
             TokenError.FailedToRead => {
                 console.println("[TOKEN_ERROR]: Failed to read source file\n", .{});
                 console.println("(Make sure the file has read permissions and is not empty)", .{});
@@ -86,7 +95,7 @@ pub fn main(init: std.process.Init) !void {
     };
 }
 
-pub fn parse_args(args: StringArray, io: Io, allocator: std.mem.Allocator) !void {
+pub fn parse_args(diag: anytype, args: StringArray, io: Io, allocator: std.mem.Allocator) !void {
     if (args.len < 1) {
         try show_help(io, allocator);
         return;
@@ -116,7 +125,14 @@ pub fn parse_args(args: StringArray, io: Io, allocator: std.mem.Allocator) !void
             if (flags.len > 1 and !std.mem.startsWith(u8, first, "-")) {
                 source = first;
                 if (!std.mem.endsWith(u8, source, ".cas")) return CLIError.InvalidExtension;
-                var file = cwd.openFile(io, source, .{}) catch return CLIError.SourceNotFound;
+                var file = cwd.openFile(io, source, .{}) catch {
+                    diag.* = .{
+                        .line = 0,
+                        .char = 0,
+                        .msg = "Source file not found or lacking read permissions"
+                    };
+                    return CLIError.SourceNotFound;
+                };
                 defer file.close(io);
 
                 first = flags[1];
@@ -131,7 +147,7 @@ pub fn parse_args(args: StringArray, io: Io, allocator: std.mem.Allocator) !void
                     },
                     .@"--tokenize", .@"-T" => {
                         if (source.len == 0) return CLIError.ParameterMissing;
-                        const tokens = try lexer.tokenize(source, io, allocator);
+                        const tokens = try lexer.tokenize(diag, source, io, allocator);
 
                         for(tokens.items) |token| {
                             if (token.tok_type == .Whitespace

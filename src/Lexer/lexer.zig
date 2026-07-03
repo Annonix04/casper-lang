@@ -215,67 +215,67 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
     return tokens;
 }
 
-fn consume_num(num: []const u8, index: usize) struct {Type, usize} {
-    return switch(num[index]) {
-        '0'...'9', '_' => consume_num(num, index + 1),
-        '.' => consume_float(num, index + 1),
+fn consume_num(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '0'...'9', '_' => consume_num(line, index + 1),
+        '.' => consume_float(line, index + 1),
         else => .{ Type.Num, index }
     };
 }
 
-fn consume_float(num: []const u8, index: usize) struct {Type, usize} {
-    return switch(num[index]) {
-        '0'...'9', '_' => consume_float(num, index + 1),
+fn consume_float(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '0'...'9', '_' => consume_float(line, index + 1),
         else => .{ Type.Num, index }
     };
 }
 
-fn consume_ident(ident: []const u8, index: usize) struct {Type, usize} {
-    return switch(ident[index]) {
-        'a'...'z', 'A'...'Z', '0'...'9', '_' => consume_ident(ident, index + 1),
+fn consume_ident(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        'a'...'z', 'A'...'Z', '0'...'9', '_' => consume_ident(line, index + 1),
         else => .{ Type.Ident, index }
     }; 
 }
 
-fn consume_slash(slash: []const u8, index: usize) struct {Type, usize} {
-    return switch(slash[index]) {
-        '/' => consume_comment(slash, index + 1),
+fn consume_slash(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '/' => consume_comment(line, index + 1),
         else => .{ Type.Slash, index }
     };
 }
 
-fn consume_comment(comment: []const u8, index: usize) struct {Type, usize} {
-    return switch(comment[index]) {
+fn consume_comment(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
         '\n' => .{ Type.Comment, index },
-        else => consume_comment(comment, index + 1)
+        else => consume_comment(line, index + 1)
     };
 }
 
-fn consume_string(string: []const u8, index: usize) !struct {Type, usize} {
+fn consume_string(line: []const u8, index: usize) !struct {Type, usize} {
     var i: usize = 0;
-    while (string[index + i] != '"') : (i += 1) {
-        if (string[index + i] == '\n') return TokenError.UnterminatedString;
+    while (line[index + i] != '"') : (i += 1) {
+        if (line[index + i] == '\n') return TokenError.UnterminatedString;
     }
 
     return .{ Type.String, index + i + 1 };
 }
 
-fn consume_equal(equal: []const u8, index: usize) struct {Type, usize} {
-    return switch(equal[index]) {
+fn consume_equal(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
         '=' => .{ Type.Equal, index + 1 },
         else => .{ Type.Assign, index }
     };
 }
 
-fn consume_less(less: []const u8, index: usize) struct {Type, usize} {
-    return switch(less[index]) {
+fn consume_less(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
         '=' => .{ Type.LessEqual, index + 1 },
         else => .{ Type.Less, index }
     };
 }
 
-fn consume_greater(greater: []const u8, index: usize) struct {Type, usize} {
-    return switch(greater[index]) {
+fn consume_greater(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
         '=' => .{ Type.GreaterEqual, index + 1 },
         else => .{ Type.Greater, index }
     };

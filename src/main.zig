@@ -81,16 +81,32 @@ pub fn main(init: std.process.Init) !void {
                 console.println("[CLI_ERROR]: Missing flag parameter\n", .{});
                 console.println("(Make sure to specify arguments, i.e. '--dest output/path')", .{});
             },
-            TokenError.UnterminatedString => {},
+            TokenError.UnterminatedString => {
+                console.println("[TOKEN_ERROR]: Unterminated String", .{});
+                console.println("line: {d}, char: {d}", .{diag.line, diag.char});
+                if (diag.msg) |msg| {
+                    console.println("{s}", .{msg});
+                }
+            },
             TokenError.FailedToRead => {
                 console.println("[TOKEN_ERROR]: Failed to read source file\n", .{});
                 console.println("(Make sure the file has read permissions and is not empty)", .{});
             },
             TokenError.InvalidToken => {
                 console.println("[TOKEN_ERROR]: Invalid token found in source file\n", .{});
+                console.println("line: {d}, char: {d}", .{diag.line, diag.char});
+                if (diag.msg) |msg| {
+                    console.println("{s}", .{msg});
+                }
                 console.println("(Make sure the source file is valid Casper code)", .{});
             },
-            else => { console.println("An unknown error occurred :(\n{any}", .{err}); }
+            else => {
+                console.println("An unknown error occurred :(\n{any}", .{err});
+                console.println("line: {d}, char: {d}", .{diag.line, diag.char});
+                if (diag.msg) |msg| {
+                    console.println("{s}", .{msg});
+                }
+            }
         }
     };
 }

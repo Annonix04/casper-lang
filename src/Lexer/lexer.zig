@@ -175,7 +175,7 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
                 '>' => consume_greater(line, index + 1),
                 '$' => .{ Type.Format, index + 1 },
                 ' ' => .{ Type.Whitespace, index + 1 },
-                //'\t' => .{ Type.Whitespace, index + 4 },
+                '\t' => .{ Type.Whitespace, index + 1 },
                 '\n' => .{ Type.Newline, index + 1 },
                 '.' => .{ Type.Dot, index + 1 },
                 '(' => .{ Type.LeftParen, index + 1 },
@@ -290,7 +290,10 @@ fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
     for (stream) |token| {
         if (token.tok_type == .Newline
             and last_token.tok_type != .Semi
-            and last_token.tok_type != .LeftBrace) {
+            and last_token.tok_type != .LeftBrace
+            and last_token.tok_type != .RightBrace
+            and last_token.tok_type != .Comment
+            and last_token.tok_type != .Newline) {
             
             diag.* = .{
                 .line = token.line,
@@ -349,6 +352,7 @@ fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
             else => {}
         }
 
+        if (token.tok_type == .Whitespace) continue;
         last_token = token;
     }
 }

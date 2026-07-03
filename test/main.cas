@@ -1,0 +1,33 @@
+@attach("std");
+
+console := std.Console; //alias for less verbose use of Console type
+
+proc main() {
+	name: string = console.read();
+	say_hello(name);
+
+	x: float = 3.14; //constant with explicit type
+	var y = x; //mutable variable with inferred type
+	y += 2;
+
+	w: int = add(5, 10);
+	z := add_float(x, y); //constants can also be inferred
+
+	//w = 20;
+	//the line above causes an error. 'w' is declared immutable.
+	
+	console.println($"w = {w}"); //'$' denotes string interpolation
+	console.println($"{x} + {y} = {z:.1}"); //format specifier to cap decimal place
+}
+
+proc add(a: int, b: int): int {
+	ret a + b;
+}
+
+proc add_float(a: float, b: float): float {
+	ret a + b;
+}
+
+proc say_hello(name: string) {
+	console.println("Hello, " + name + "!");
+}

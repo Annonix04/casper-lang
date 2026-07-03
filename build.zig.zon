@@ -1,0 +1,20 @@
+.{
+    .name = .Casper,
+    .version = "0.0.0",
+    .fingerprint = 0x17a66f4c354415f3, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.16.0",
+    .dependencies = .{
+        // See `zig fetch --save <url>` for a command-line interface for adding dependencies.
+        .lexer =  .{
+            .path = "src/Lexer"
+        },
+        .console = .{
+            .path = "src/Console"
+        }
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

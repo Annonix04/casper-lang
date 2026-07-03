@@ -1,0 +1,12 @@
+// console-pkg/build.zig.zon
+.{
+    .name = .console,
+    .version = "0.1.0",
+    .fingerprint = 0x3603cfb658245951,
+    // These are the files and directories that will be packaged and downloaded
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

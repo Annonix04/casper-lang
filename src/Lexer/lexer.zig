@@ -1,0 +1,274 @@
+//!This module exposes types and functions 
+//!for Lexographical Analysis of Casper-lang
+const std = @import("std");
+const Io = std.Io;
+
+const ArrayList = std.ArrayList(Token);
+
+///Errors produced during tokenization
+pub const TokenError = error {
+    InvalidToken,
+    FailedToRead,
+    InvalidSyntax,
+    UnterminatedString,
+};
+
+///Type variants for a given Token
+pub const Type = enum {
+    Num,
+    String,
+    Format,
+
+    LeftParen,
+    RightParen,
+    LeftBrace,
+    RightBrace,
+    LeftBracket,
+    RightBracket,
+    
+    Less,
+    Greater,
+    LessEqual,
+    GreaterEqual,
+    Equal,
+    NotEqual,
+
+    Assign,
+
+    Colon,
+    Semi,
+    Dot,
+    Comma,
+    Slash,
+    BackSlash,
+    DoubleQuote,
+    SingleQuote,
+
+    Plus,
+    Minus,
+    Star,
+    Percent,
+    Ampersand,
+    Pipe,
+    Caret,
+
+    Bang,
+    At,
+    Hash,
+
+    Ident,
+    Reserved,
+
+    Comment,
+
+    Newline,
+    Whitespace,
+};
+
+///Reserved keywords not usable as Identifiers in 
+///Casper-lang
+pub const Keyword = enum {
+    Var,
+    Proc,
+    Ret,
+
+    If,
+    Else,
+    While,
+    For,
+
+    Break,
+    Continue,
+
+    True,
+    False,
+
+    Null,
+};
+
+///The Token struct to hold meta-data belonging to 
+///an individual Token
+pub const Token = struct {
+    tok_type: Type,
+    val: []u8,
+    line: usize,
+    char: usize,
+
+    pub fn get_keyword_from_reserved(self: Token) ?Keyword {
+        const val = normalize_val(self.val) orelse self.val;
+
+        return std.meta.stringToEnum(Keyword, val);
+    }
+
+    pub fn is_type(self: Token, t: Type) bool {
+        return self.tok_type == t;
+    }
+};
+
+fn normalize_val(string: []u8) ?[]u8 {
+    if (string.len < 1) return null;
+
+    const allocator = std.heap.page_allocator;
+
+    var capital = true;
+    var res: std.ArrayList(u8) = .empty;
+    for (string) |c| {
+        if (capital) {
+            res.append(allocator, std.ascii.toUpper(c)) catch unreachable;
+            capital = false;
+        } else {
+            res.append(allocator, std.ascii.toLower(c)) catch unreachable;
+        }
+    }
+
+    return res.items;
+}
+
+///Examine the source code in file_name.cas and assign
+///tokens to a list, returning the list
+pub fn tokenize(file_name: []const u8, io: Io, allocator: std.mem.Allocator) TokenError!ArrayList {
+    const file = Io.Dir.cwd().openFile(io, file_name, .{}) catch return TokenError.FailedToRead;
+    defer file.close(io);
+
+    const file_buffer: []u8 = allocator.alloc(u8, 1024) catch unreachable;
+    var file_reader = file.reader(io, file_buffer);
+    const reader = &file_reader.interface;
+
+    var tokens: ArrayList = .empty;
+    var line_number: usize = 1;
+
+    while (true) {
+        const line = reader.takeDelimiterInclusive('\n') catch |err| {
+            if (err == error.EndOfStream) break;
+            return TokenError.FailedToRead;
+        };
+
+        var char_number: usize = 1;
+
+        //Token construction
+        var index: usize = 0;
+        while (index < line.len) {
+            const token_tuple: struct {Type, usize} = switch(line[index]) {
+                '0'...'9' => consume_num(line, index + 1),
+                'a'...'z', 'A'...'Z', '_' => consume_ident(line, index + 1),
+                '/' => consume_slash(line, index + 1),
+                '"' => try consume_string(line, index + 1),
+                '=' => consume_equal(line, index + 1),
+                '<' => consume_less(line, index + 1),
+                '>' => consume_greater(line, index + 1),
+                '$' => .{ Type.Format, index + 1 },
+                ' ' => .{ Type.Whitespace, index + 1 },
+                //'\t' => .{ Type.Whitespace, index + 4 },
+                '\n' => .{ Type.Newline, index + 1 },
+                '.' => .{ Type.Dot, index + 1 },
+                '(' => .{ Type.LeftParen, index + 1 },
+                ')' => .{ Type.RightParen, index + 1 },
+                '{' => .{ Type.LeftBrace, index + 1 },
+                '}' => .{ Type.RightBrace, index + 1 },
+                '[' => .{ Type.RightBracket, index + 1 },
+                ']' => .{ Type.LeftBracket, index + 1 },
+                '@' => .{ Type.At, index + 1 },
+                ',' => .{ Type.Comma, index + 1 },
+                '+' => .{ Type.Plus, index + 1 },
+                ';' => .{ Type.Semi, index + 1 },
+                ':' => .{ Type.Colon, index + 1 },
+                else => .{ Type.Whitespace, index + 1 }
+            };
+
+            var res = Token {
+                .tok_type = token_tuple.@"0",
+                .val = line[index..token_tuple.@"1"],
+                .line = line_number,
+                .char = char_number
+            };
+
+            if (res.get_keyword_from_reserved()) |_| {
+                res = Token {
+                    .tok_type = .Reserved,
+                    .val = res.val,
+                    .line = res.line,
+                    .char = res.char
+                };
+            }
+
+            tokens.append(allocator, res) catch {
+                return TokenError.FailedToRead;
+            };
+
+            index = token_tuple.@"1";
+            char_number = index + 1;
+        }
+        line_number += 1;
+    }
+    
+    //try parse_syntax(tokens.items);
+    return tokens;
+}
+
+fn consume_num(num: []const u8, index: usize) struct {Type, usize} {
+    return switch(num[index]) {
+        '0'...'9', '_' => consume_num(num, index + 1),
+        '.' => consume_float(num, index + 1),
+        else => .{ Type.Num, index }
+    };
+}
+
+fn consume_float(num: []const u8, index: usize) struct {Type, usize} {
+    return switch(num[index]) {
+        '0'...'9', '_' => consume_float(num, index + 1),
+        else => .{ Type.Num, index }
+    };
+}
+
+fn consume_ident(ident: []const u8, index: usize) struct {Type, usize} {
+    return switch(ident[index]) {
+        'a'...'z', 'A'...'Z', '0'...'9', '_' => consume_ident(ident, index + 1),
+        else => .{ Type.Ident, index }
+    }; 
+}
+
+fn consume_slash(slash: []const u8, index: usize) struct {Type, usize} {
+    return switch(slash[index]) {
+        '/' => .{ Type.Comment, index + 1 },
+        else => .{ Type.Slash, index }
+    };
+}
+
+fn consume_string(string: []const u8, index: usize) !struct {Type, usize} {
+    var i: usize = 0;
+    while (string[index + i] != '"') : (i += 1) {
+        if (string[index + i] == '\n') return TokenError.UnterminatedString;
+    }
+
+    return .{ Type.String, index + i + 1 };
+}
+
+fn consume_equal(equal: []const u8, index: usize) struct {Type, usize} {
+    return switch(equal[index]) {
+        '=' => .{ Type.Equal, index + 1 },
+        else => .{ Type.Assign, index }
+    };
+}
+
+fn consume_less(less: []const u8, index: usize) struct {Type, usize} {
+    return switch(less[index]) {
+        '=' => .{ Type.LessEqual, index + 1 },
+        else => .{ Type.Less, index }
+    };
+}
+
+fn consume_greater(greater: []const u8, index: usize) struct {Type, usize} {
+    return switch(greater[index]) {
+        '=' => .{ Type.GreaterEqual, index + 1 },
+        else => .{ Type.Greater, index }
+    };
+}
+
+///Perform preliminary scan of the Token stream for
+///mistakes in fundamental syntax, raising 
+///InvalidSyntaxError if one is found
+fn parse_syntax(stream: []Token) TokenError!void {
+    _ = stream;
+
+    return TokenError.InvalidSyntax;
+}

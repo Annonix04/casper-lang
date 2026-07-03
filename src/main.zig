@@ -132,19 +132,12 @@ pub fn parse_args(args: StringArray, io: Io, allocator: std.mem.Allocator) !void
                     .@"--tokenize", .@"-T" => {
                         if (source.len == 0) return CLIError.ParameterMissing;
                         const tokens = try lexer.tokenize(source, io, allocator);
-                        var skip = false;
 
                         for(tokens.items) |token| {
-                            if (token.tok_type == .Whitespace) {
-                                continue;
-                            }
-                            if (token.tok_type == .Newline) {
-                                skip = false;
-                                continue;
-                            }
-                            if (skip) continue;
-                            if (token.tok_type == .Comment) {
-                                skip = true;
+                            if (token.tok_type == .Whitespace
+                                or token.tok_type == .Comment
+                                or token.tok_type == .Newline) {
+
                                 continue;
                             }
                             console.println("({d}, {d}) [{any}]: {s}", .{token.line, token.char, token.tok_type, token.val});

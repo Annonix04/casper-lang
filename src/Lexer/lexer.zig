@@ -229,8 +229,15 @@ fn consume_ident(ident: []const u8, index: usize) struct {Type, usize} {
 
 fn consume_slash(slash: []const u8, index: usize) struct {Type, usize} {
     return switch(slash[index]) {
-        '/' => .{ Type.Comment, index + 1 },
+        '/' => consume_comment(slash, index + 1),
         else => .{ Type.Slash, index }
+    };
+}
+
+fn consume_comment(comment: []const u8, index: usize) struct {Type, usize} {
+    return switch(comment[index]) {
+        '\n' => .{ Type.Comment, index },
+        else => consume_comment(comment, index + 1)
     };
 }
 

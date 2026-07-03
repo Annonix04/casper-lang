@@ -287,7 +287,6 @@ fn consume_greater(greater: []const u8, index: usize) struct {Type, usize} {
 fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
     var last_token: Token = undefined;
     var prev_braces: std.ArrayList(Token) = .empty;
-    var open: usize = 0;
     for (stream) |token| {
         if (token.tok_type == .Newline
             and last_token.tok_type != .Semi
@@ -306,8 +305,6 @@ fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
 
         switch(token.tok_type) {
             .LeftBrace, .LeftBracket, .LeftParen => {
-                open += 1;
-
                 prev_braces.append(allocator, token) catch unreachable;
             },
             .RightBrace => {

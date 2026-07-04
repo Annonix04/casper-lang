@@ -2,12 +2,12 @@ const std = @import("std");
 const Token = @import("../Lexer/lexer.zig").Token;
 
 const Statement = union(enum) {
-    decl: *Decl,
+    decl: Decl,
     expr: Expression,
 
     const Decl = struct {
         name: []const u8,
-        val: []const u8,
+        val: Expression,
         constant: bool
     };
 };

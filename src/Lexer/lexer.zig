@@ -52,6 +52,10 @@ pub const Type = enum {
     Plus,
     Minus,
     Star,
+    PlusEqual,
+    MinusEqual,
+    StarEqual,
+    SlashEqual,
     Percent,
     Ampersand,
     Pipe,
@@ -76,6 +80,11 @@ pub const Keyword = enum {
     Var,
     Proc,
     Ret,
+
+    Int,
+    Float,
+    String,
+    Bool,
 
     If,
     Else,
@@ -118,6 +127,7 @@ fn normalize_val(string: []u8) ?[]u8 {
     var capital = true;
     var res: std.ArrayList(u8) = .empty;
     for (string) |c| {
+        if (std.ascii.isUpper(c)) return null;
         if (capital) {
             res.append(allocator, std.ascii.toUpper(c)) catch unreachable;
             capital = false;
@@ -161,7 +171,6 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
             const token_tuple: struct {Type, usize} = switch(line[index]) {
                 '0'...'9' => consume_num(line, index + 1),
                 'a'...'z', 'A'...'Z', '_' => consume_ident(line, index + 1),
-                '/' => consume_slash(line, index + 1),
                 '"' => consume_string(line, index + 1) catch |err| {
                     diag.* = .{
                         .line = line_number,
@@ -173,6 +182,12 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
                 '=' => consume_equal(line, index + 1),
                 '<' => consume_less(line, index + 1),
                 '>' => consume_greater(line, index + 1),
+                '!' => consume_bang(line, index + 1),
+                '+' => consume_plus(line, index + 1),
+                '-' => consume_minus(line, index + 1),
+                '*' => consume_star(line, index + 1),
+                '/' => consume_slash(line, index + 1),
+                '#' => .{ Type.Hash, index + 1 },
                 '$' => .{ Type.Format, index + 1 },
                 ' ' => .{ Type.Whitespace, index + 1 },
                 '\t' => .{ Type.Whitespace, index + 1 },
@@ -186,7 +201,6 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
                 ']' => .{ Type.LeftBracket, index + 1 },
                 '@' => .{ Type.At, index + 1 },
                 ',' => .{ Type.Comma, index + 1 },
-                '+' => .{ Type.Plus, index + 1 },
                 ';' => .{ Type.Semi, index + 1 },
                 ':' => .{ Type.Colon, index + 1 },
                 else => .{ Type.Whitespace, index + 1 }
@@ -240,6 +254,7 @@ fn consume_ident(line: []const u8, index: usize) struct {Type, usize} {
 fn consume_slash(line: []const u8, index: usize) struct {Type, usize} {
     return switch(line[index]) {
         '/' => consume_comment(line, index + 1),
+        '=' => .{ Type.SlashEqual, index + 1 },
         else => .{ Type.Slash, index }
     };
 }
@@ -278,6 +293,34 @@ fn consume_greater(line: []const u8, index: usize) struct {Type, usize} {
     return switch(line[index]) {
         '=' => .{ Type.GreaterEqual, index + 1 },
         else => .{ Type.Greater, index }
+    };
+}
+
+fn consume_bang(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '=' => .{ Type.NotEqual, index + 1 },
+        else => .{ Type.Bang, index }
+    };
+}
+
+fn consume_plus(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '=' => .{ Type.PlusEqual, index + 1 },
+        else => .{ Type.Plus, index }
+    };
+}
+
+fn consume_minus(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '=' => .{ Type.MinusEqual, index + 1 },
+        else => .{ Type.Minus, index }
+    };
+}
+
+fn consume_star(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '=' => .{ Type.StarEqual, index + 1 },
+        else => .{ Type.Star, index }
     };
 }
 

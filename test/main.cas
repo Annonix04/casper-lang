@@ -11,7 +11,7 @@ proc main() {
 	y += 2;
 
 	w: int = add(5, 10);
-	z := add_float(x, y); //constants can also be inferred
+	z := add(x, y); //constants can also be inferred
 
 	//w = 20;
 	//the line above causes an error. 'w' is declared immutable.
@@ -20,11 +20,8 @@ proc main() {
 	console.println($"{x} + {y} = {z:.1}"); //format specifier to cap decimal place
 }
 
-proc add(a: int, b: int): int {
-	ret a + b;
-}
-
-proc add_float(a: float, b: float): float {
+//@type is for generics. this allows the function to be used by ints and floats
+proc add(a: @type, b: @type): @type {
 	ret a + b;
 }
 

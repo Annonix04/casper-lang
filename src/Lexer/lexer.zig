@@ -56,7 +56,8 @@ pub const Type = enum {
     MinusEqual,
     StarEqual,
     SlashEqual,
-    Percent,
+    Mod,
+    ModEqual,
     Ampersand,
     Pipe,
     Caret,
@@ -187,6 +188,7 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
                 '-' => consume_minus(line, index + 1),
                 '*' => consume_star(line, index + 1),
                 '/' => consume_slash(line, index + 1),
+                '%' => consume_mod(line, index + 1),
                 '#' => .{ Type.Hash, index + 1 },
                 '$' => .{ Type.Format, index + 1 },
                 ' ' => .{ Type.Whitespace, index + 1 },
@@ -212,6 +214,10 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
                 .line = line_number,
                 .char = char_number
             };
+            if (res.tok_type == .Num) {
+                const output = try allocator.alloc(u8, std.mem.replacementSize(u8, res.val, "_", ""));
+                _ = std.mem.replace(u8, res.val, "_", "", output);
+            }
 
             if (res.get_keyword_from_reserved()) |_| {
                 res.tok_type = .Reserved;
@@ -321,6 +327,13 @@ fn consume_star(line: []const u8, index: usize) struct {Type, usize} {
     return switch(line[index]) {
         '=' => .{ Type.StarEqual, index + 1 },
         else => .{ Type.Star, index }
+    };
+}
+
+fn consume_mod(line: []const u8, index: usize) struct {Type, usize} {
+    return switch(line[index]) {
+        '=' => .{ Type.ModEqual, index + 1 },
+        else => .{ Type.Mod, index }
     };
 }
 

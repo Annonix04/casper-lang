@@ -13,10 +13,6 @@ pub fn build(b: *std.Build) void {
         }),
     });
 
-    const lexer_dep = b.dependency("lexer", .{});
-    const lexer_mod = lexer_dep.module("lexer");
-    exe.root_module.addImport("lexer", lexer_mod);
-
     const console_dep = b.dependency("console", .{});
     const console_mod = console_dep.module("console");
     exe.root_module.addImport("console", console_mod);

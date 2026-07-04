@@ -10,7 +10,7 @@ const Diag = struct {
 
 const Console = @import("console").Console;
 
-const lexer = @import("lexer");
+const lexer = @import("Lexer/lexer.zig");
 const Token = lexer.Token;
 const Type = lexer.Type;
 const TokenError = lexer.TokenError;

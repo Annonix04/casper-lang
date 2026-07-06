@@ -411,4 +411,12 @@ fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
         if (token.tok_type == .Whitespace) continue;
         last_token = token;
     }
+    if (prev_braces.pop()) |last| {
+        diag.* = .{
+            .line = last.line,
+            .char = last.char,
+            .msg = "Opening delimiter has no closing equivalent"
+        };
+        return SyntaxError.MismatchedEnclosingDelimiter;
+    }
 }

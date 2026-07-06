@@ -93,12 +93,13 @@ pub fn main(init: std.process.Init) !void {
                 console.println("(Make sure the file has read permissions and is not empty)", .{});
             },
             TokenError.InvalidToken => {
-                console.println("[TOKEN_ERROR]: Invalid token found in source file\n", .{});
+                console.println("[TOKEN_ERROR]: {s}\n", .{if (diag.msg) |msg| msg else "Invalid token found in source file" });
                 console.println("line: {d}, char: {d}", .{diag.line, diag.char});
-                if (diag.msg) |msg| {
-                    console.println("{s}", .{msg});
-                }
                 console.println("(Make sure the source file is valid Casper code)", .{});
+            },
+            SyntaxError.MismatchedEnclosingDelimiter => {
+                console.println("[SYNTAX_ERROR]: {s}", .{if (diag.msg) |msg| msg else "Opening block missing closing equivalent" });
+                console.println("line: {d}, char: {d}", .{diag.line, diag.char});
             },
             else => {
                 console.println("An unknown error occurred :(\n{any}", .{err});

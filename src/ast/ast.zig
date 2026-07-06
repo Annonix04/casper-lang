@@ -31,6 +31,18 @@ const Expression = union(enum) {
     };
 };
 
+const Function = struct {
+    name: []const u8,
+    ret_type: ?TokenType,
+    parameters: ?[]Expression,
+    body: ?[]Block
+};
+
+const Block = union(enum) {
+    stat: Statement,
+    expr: Expression,
+};
+
 const Parser = struct {
     tokens: []const Token,
     current: usize,
@@ -44,8 +56,8 @@ const Parser = struct {
         };
     }
 
-    pub fn peek(self: Parser) ?Token {
-        if (self.current != self.tokens.len) return self.tokens[self.current];
+    fn peek(self: Parser) ?Token {
+        if (self.current < self.tokens.len) return self.tokens[self.current];
 
         return null;
     }
@@ -57,13 +69,19 @@ const Parser = struct {
         return res;
     }
 
-    pub fn consume(self: *Parser, expected: std.meta.Tag(TokenType)) !Token {
+    fn consume(self: *Parser, diag: anytype, expected: TokenType) !Token {
         const current = self.peek();
 
         if (current) |curr| {
-            if (std.meta.activeTag(curr) == expected) {
+            if (curr.tok_type == expected) {
                 return self.advance();
             }
+            const buf = try std.fmt.bufPrint(std.Io.File.stderr(), "Expected: {any}, Actual: {any}", .{});
+            diag.* = .{
+                .line = curr.line,
+                .char = curr.char,
+                .msg = buf
+            };
 
             return ParseError.UnexpectedToken;
         }

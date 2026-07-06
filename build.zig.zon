@@ -5,9 +5,6 @@
     .minimum_zig_version = "0.16.0",
     .dependencies = .{
         // See `zig fetch --save <url>` for a command-line interface for adding dependencies.
-        .lexer =  .{
-            .path = "src/Lexer"
-        },
         .console = .{
             .path = "src/Console"
         }

@@ -18,63 +18,6 @@ pub const SyntaxError = error {
     MismatchedEnclosingDelimiter,
 };
 
-///Type variants for a given Token
-pub const Type = enum {
-    Num,
-    String,
-    Format,
-
-    LeftParen,
-    RightParen,
-    LeftBrace,
-    RightBrace,
-    LeftBracket,
-    RightBracket,
-    
-    Less,
-    Greater,
-    LessEqual,
-    GreaterEqual,
-    Equal,
-    NotEqual,
-
-    Assign,
-
-    Colon,
-    Semi,
-    Dot,
-    Comma,
-    Slash,
-    BackSlash,
-    DoubleQuote,
-    SingleQuote,
-
-    Plus,
-    Minus,
-    Star,
-    PlusEqual,
-    MinusEqual,
-    StarEqual,
-    SlashEqual,
-    Mod,
-    ModEqual,
-    Ampersand,
-    Pipe,
-    Caret,
-
-    Bang,
-    At,
-    Hash,
-
-    Ident,
-    Reserved,
-
-    Comment,
-
-    Newline,
-    Whitespace,
-};
-
 ///Reserved keywords not usable as Identifiers in 
 ///Casper-lang
 pub const Keyword = enum {
@@ -100,45 +43,76 @@ pub const Keyword = enum {
 
     Null,
 };
+//WIP Token tagged union (to replace struct)
+//pub const Token = union(enum) {
+//    Num: struct { val: []u8, line: usize, char: usize }
+//};
 
 ///The Token struct to hold meta-data belonging to 
 ///an individual Token
-pub const Token = struct {
-    tok_type: Type,
-    val: []u8,
-    line: usize,
-    char: usize,
+pub const Token = union(enum) {
+    Num: []const u8,
+    String: []const u8,
+    Format,
 
-    pub fn get_keyword_from_reserved(self: Token) ?Keyword {
-        const val = normalize_val(self.val) orelse self.val;
+    LeftParen,
+    RightParen,
+    LeftBrace,
+    RightBrace,
+    LeftBracket,
+    RightBracket,
+    
+    Less,
+    Greater,
+    LessEqual: []const u8,
+    GreaterEqual: []const u8,
+    Equal: []const u8,
+    NotEqual: []const u8,
 
-        return std.meta.stringToEnum(Keyword, val);
-    }
+    Assign,
 
-    pub fn is_type(self: Token, t: Type) bool {
-        return self.tok_type == t;
+    Colon,
+    Semi,
+    Dot,
+    Comma,
+    Slash,
+    BackSlash,
+    DoubleQuote,
+    SingleQuote,
+
+    Plus,
+    Minus,
+    Star,
+    Mod,
+    PlusEqual: []const u8,
+    MinusEqual: []const u8,
+    StarEqual: []const u8,
+    SlashEqual: []const u8,
+    ModEqual: []const u8,
+    Ampersand,
+    Pipe,
+    Caret,
+
+    Bang,
+    At,
+    Hash,
+
+    Ident: []const u8,
+    Reserved: Keyword,
+
+    Comment: []const u8,
+
+    Newline,
+    Whitespace,
+
+    pub fn get_length(self: Token) usize {
+        return switch(self) {
+            .Ident, .Num, .String => |i| i.len,
+            .PlusEqual, .MinusEqual, .StarEqual, .SlashEqual, .ModEqual, .Equal, .NotEqual, .LessEqual, .GreaterEqual => 2,
+            else => 1
+        };
     }
 };
-
-fn normalize_val(string: []u8) ?[]u8 {
-    if (string.len < 1) return null;
-
-    const allocator = std.heap.page_allocator;
-
-    var capital = true;
-    var res: std.ArrayList(u8) = .empty;
-    for (string) |c| {
-        if (std.ascii.isUpper(c)) return null;
-        if (capital) {
-            res.append(allocator, std.ascii.toUpper(c)) catch unreachable;
-            capital = false;
-        } else {
-            res.append(allocator, std.ascii.toLower(c)) catch unreachable;
-        }
-    }
-
-    return res.items;
-}
 
 ///Examine the source code in file_name.cas and assign
 ///tokens to a list, returning the list
@@ -164,68 +138,57 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
             return TokenError.FailedToRead;
         };
 
-        var char_number: usize = 1;
+        var char_number: usize = 0;
 
         //Token construction
-        var index: usize = 0;
+        var index: usize = 1;
         while (index < line.len) {
-            const token_tuple: struct {Type, usize} = switch(line[index]) {
-                '0'...'9' => consume_num(line, index + 1),
-                'a'...'z', 'A'...'Z', '_' => consume_ident(line, index + 1),
-                '"' => consume_string(line, index + 1) catch |err| {
+            const token: Token = switch(line[0]) {
+                '0'...'9' => consume_num(line,char_number,&index),
+                'a'...'z', 'A'...'Z', '_' => consume_ident(line,char_number, &index),
+                '"' => consume_string(line,char_number,&index) catch |err| {
                     diag.* = .{
                         .line = line_number,
-                        .char = char_number,
+                        .char = char_number + 1,
                         .msg = if (err == TokenError.UnterminatedString) "Unterminated string literal" else "Unknown error when parsing string token"
                     };
                     return err;
                 },
-                '=' => consume_equal(line, index + 1),
-                '<' => consume_less(line, index + 1),
-                '>' => consume_greater(line, index + 1),
-                '!' => consume_bang(line, index + 1),
-                '+' => consume_plus(line, index + 1),
-                '-' => consume_minus(line, index + 1),
-                '*' => consume_star(line, index + 1),
-                '/' => consume_slash(line, index + 1),
-                '%' => consume_mod(line, index + 1),
-                '#' => .{ Type.Hash, index + 1 },
-                '$' => .{ Type.Format, index + 1 },
-                ' ' => .{ Type.Whitespace, index + 1 },
-                '\t' => .{ Type.Whitespace, index + 1 },
-                '\n' => .{ Type.Newline, index + 1 },
-                '.' => .{ Type.Dot, index + 1 },
-                '(' => .{ Type.LeftParen, index + 1 },
-                ')' => .{ Type.RightParen, index + 1 },
-                '{' => .{ Type.LeftBrace, index + 1 },
-                '}' => .{ Type.RightBrace, index + 1 },
-                '[' => .{ Type.RightBracket, index + 1 },
-                ']' => .{ Type.LeftBracket, index + 1 },
-                '@' => .{ Type.At, index + 1 },
-                ',' => .{ Type.Comma, index + 1 },
-                ';' => .{ Type.Semi, index + 1 },
-                ':' => .{ Type.Colon, index + 1 },
-                else => .{ Type.Whitespace, index + 1 }
+                '=' => consume_equal(line, &index),
+                '<' => consume_less(line, &index),
+                '>' => consume_greater(line, &index),
+                '!' => consume_bang(line, &index),
+                '+' => consume_plus(line, &index),
+                '-' => consume_minus(line, &index),
+                '*' => consume_star(line, &index),
+                '/' => consume_slash(line,char_number, &index),
+                '%' => consume_mod(line, &index),
+                '#' => Token.Hash,
+                '$' => Token.Format,
+                ' ', '\t' => Token.Whitespace,
+                '\n' => Token.Newline,
+                '.' => Token.Dot,
+                '(' => Token.LeftParen,
+                ')' => Token.RightParen,
+                '{' => Token.LeftBrace,
+                '}' => Token.RightBrace,
+                '[' => Token.RightBracket,
+                ']' => Token.LeftBracket,
+                '@' => Token.At,
+                ',' => Token.Comma,
+                ';' => Token.Semi,
+                ':' => Token.Colon,
+                else => Token.Whitespace
             };
 
-            var res = Token {
-                .tok_type = token_tuple.@"0",
-                .val = line[index..token_tuple.@"1"],
-                .line = line_number,
-                .char = char_number
-            };
-            if (res.tok_type == .Num) {
-                const output = try allocator.alloc(u8, std.mem.replacementSize(u8, res.val, "_", ""));
-                _ = std.mem.replace(u8, res.val, "_", "", output);
+            if (std.meta.activeTag(token) == .Num) {
+                const n = &token.Num;
+                const output = try allocator.alloc(u8, std.mem.replacementSize(u8, n.*, "_", ""));
+                _ = std.mem.replace(u8, n.*, "_", "", output);
             }
 
-            if (res.get_keyword_from_reserved()) |_| {
-                res.tok_type = .Reserved;
-            }
+            try tokens.append(allocator, token);
 
-            try tokens.append(allocator, res);
-
-            index = token_tuple.@"1";
             char_number = index + 1;
         }
         line_number += 1;
@@ -235,106 +198,107 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
     return tokens;
 }
 
-fn consume_num(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '0'...'9', '_' => consume_num(line, index + 1),
-        '.' => consume_float(line, index + 1),
-        else => .{ Type.Num, index }
-    };
+fn consume_num(line: []const u8, char: usize, index: *usize) Token {
+    switch(line[index.*]) {
+        '0'...'9', '_' => { index.* += 1; return consume_num(line,char,index); },
+        '.' => { index.* += 1; return consume_float(line,char,index); },
+        else => return Token { .Num = line[char..index.*] }
+    }
 }
 
-fn consume_float(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '0'...'9', '_' => consume_float(line, index + 1),
-        else => .{ Type.Num, index }
-    };
+fn consume_float(line: []const u8, char: usize, index: *usize) Token {
+    switch(line[index.*]) {
+        '0'...'9', '_' =>  { index.* += 1; return consume_float(line,char,index); },
+        else => return Token { .Num = line[char..index.*] }
+    }
 }
 
-fn consume_ident(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        'a'...'z', 'A'...'Z', '0'...'9', '_' => consume_ident(line, index + 1),
-        else => .{ Type.Ident, index }
-    }; 
+fn consume_ident(line: []const u8, char: usize, index: *usize) Token {
+    switch(line[index.*]) {
+        'a'...'z', 'A'...'Z', '0'...'9', '_' => { index.* += 1; return consume_ident(line,char,index); },
+        else => return Token { .Ident = line[char..index.*] }
+    } 
 }
 
-fn consume_slash(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '/' => consume_comment(line, index + 1),
-        '=' => .{ Type.SlashEqual, index + 1 },
-        else => .{ Type.Slash, index }
-    };
+fn consume_slash(line: []const u8, char: usize, index: *usize) Token {
+    switch(line[index.*]) {
+        '/' => { index.* += 1; return consume_comment(line, char, index); },
+        '=' => return Token { .SlashEqual = "/=" },
+        else => return Token.Slash
+    }
 }
 
-fn consume_comment(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '\n' => .{ Type.Comment, index },
-        else => consume_comment(line, index + 1)
-    };
+fn consume_comment(line: []const u8, char: usize, index: *usize) Token {
+    switch(line[index.*]) {
+        '\n' => return Token { .Comment = line[char..index.*] },
+        else => { index.* += 1; return consume_comment(line, char, index); }
+    }
 }
 
-fn consume_string(line: []const u8, index: usize) !struct {Type, usize} {
+fn consume_string(line: []const u8, char: usize, index: *usize) !Token {
     var i: usize = 0;
-    while (line[index + i] != '"') : (i += 1) {
-        if (line[index + i] == '\n') return TokenError.UnterminatedString;
+    while (line[index.* + i] != '"') : (i += 1) {
+        if (line[index.* + i] == '\n') return TokenError.UnterminatedString;
     }
 
-    return .{ Type.String, index + i + 1 };
+    index.* += i + 1;
+    return Token { .String = line[char..index.*] };
 }
 
-fn consume_equal(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.Equal, index + 1 },
-        else => .{ Type.Assign, index }
-    };
+fn consume_equal(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .Equal = "==" }; },
+        else => return Token.Assign 
+    }
 }
 
-fn consume_less(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.LessEqual, index + 1 },
-        else => .{ Type.Less, index }
-    };
+fn consume_less(line: []const u8, index: *usize) Token { 
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .LessEqual = "<=" }; },
+        else => return Token.Less
+    }
 }
 
-fn consume_greater(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.GreaterEqual, index + 1 },
-        else => .{ Type.Greater, index }
-    };
+fn consume_greater(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return  Token { .GreaterEqual = ">=" }; },
+        else => return Token.Greater
+    }
 }
 
-fn consume_bang(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.NotEqual, index + 1 },
-        else => .{ Type.Bang, index }
-    };
+fn consume_bang(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .NotEqual = "!=" }; },
+        else => return Token.Bang
+    }
 }
 
-fn consume_plus(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.PlusEqual, index + 1 },
-        else => .{ Type.Plus, index }
-    };
+fn consume_plus(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .PlusEqual = "+=" }; },
+        else => return Token.Plus
+    }
 }
 
-fn consume_minus(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.MinusEqual, index + 1 },
-        else => .{ Type.Minus, index }
-    };
+fn consume_minus(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .MinusEqual = "-=" }; },
+        else => return Token.Minus
+    }
 }
 
-fn consume_star(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.StarEqual, index + 1 },
-        else => .{ Type.Star, index }
-    };
+fn consume_star(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .StarEqual = "*=" }; },
+        else => return Token.Star
+    }
 }
 
-fn consume_mod(line: []const u8, index: usize) struct {Type, usize} {
-    return switch(line[index]) {
-        '=' => .{ Type.ModEqual, index + 1 },
-        else => .{ Type.Mod, index }
-    };
+fn consume_mod(line: []const u8, index: *usize) Token {
+    switch(line[index.*]) {
+        '=' => { index.* += 1; return Token { .ModEqual = "%=" }; },
+        else => return Token.Mod
+    }
 }
 
 ///Perform preliminary scan of the Token stream for
@@ -343,17 +307,21 @@ fn consume_mod(line: []const u8, index: usize) struct {Type, usize} {
 fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
     var last_token: Token = undefined;
     var prev_braces: std.ArrayList(Token) = .empty;
+    var line: usize = 1;
+    var col: usize = 1;
     for (stream) |token| {
-        if (token.tok_type == .Newline
-            and last_token.tok_type != .Semi
-            and last_token.tok_type != .LeftBrace
-            and last_token.tok_type != .RightBrace
-            and last_token.tok_type != .Comment
-            and last_token.tok_type != .Newline) {
+        const curr_type = std.meta.activeTag(token);
+        const last_type = std.meta.activeTag(last_token);
+        if (curr_type == .Newline
+            and last_type != .Semi
+            and last_type != .LeftBrace
+            and last_type != .RightBrace
+            and last_type != .Comment
+            and last_type != .Newline) {
             
             diag.* = .{
-                .line = token.line,
-                .char = token.char,
+                .line = line,
+                .char = col,
                 .msg = "Missing semicolon at end of statement"
             };
 
@@ -362,59 +330,64 @@ fn parse_syntax(diag: anytype, stream: []Token) SyntaxError!void {
 
         const allocator = std.heap.page_allocator;
 
-        switch(token.tok_type) {
+        switch(curr_type) {
             .LeftBrace, .LeftBracket, .LeftParen => {
                 prev_braces.append(allocator, token) catch unreachable;
+                col += 1;
             },
             .RightBrace => {
                 const last = prev_braces.getLast();
-                if (last.tok_type != .LeftBrace) {
+                if (std.meta.activeTag(last) != .LeftBrace) {
                     diag.* = .{
-                        .line = last.line,
-                        .char = last.char,
+                        .line = line,
+                        .char = col,
                         .msg = "Opening delimiter has no closing equivalent"
                     };
                     return SyntaxError.MismatchedEnclosingDelimiter;
                 } else {
                     _ = prev_braces.pop();
+                    col += 1;
                 }
             },
             .RightBracket => {
                 const last = prev_braces.getLast();
-                if (last.tok_type != .LeftBracket) {
+                if (std.meta.activeTag(last) != .LeftBracket) {
                     diag.* = .{
-                        .line = last.line,
-                        .char = last.char,
+                        .line = line,
+                        .char = col,
                         .msg = "Opening delimiter has no closing equivalent"
                     };
                     return SyntaxError.MismatchedEnclosingDelimiter;
                 } else {
                     _ = prev_braces.pop();
+                    col += 1;
                 }
             },
             .RightParen => {
                 const last = prev_braces.getLast();
-                if (last.tok_type != .LeftParen) {
+                if (std.meta.activeTag(last) != .LeftParen) {
                     diag.* = .{
-                        .line = last.line,
-                        .char = last.char,
+                        .line = line,
+                        .char = col,
                         .msg = "Opening delimiter has no closing equivalent"
                     };
                     return SyntaxError.MismatchedEnclosingDelimiter;
                 } else {
                     _ = prev_braces.pop();
+                    col += 1;
                 }
             },
-            else => {}
+            else => { col += token.get_length(); }
         }
 
-        if (token.tok_type == .Whitespace) continue;
+        if (curr_type == .Whitespace) continue;
         last_token = token;
+        line += 1;
     }
-    if (prev_braces.pop()) |last| {
+    if (prev_braces.pop()) |_| {
         diag.* = .{
-            .line = last.line,
-            .char = last.char,
+            .line = line,
+            .char = col,
             .msg = "Opening delimiter has no closing equivalent"
         };
         return SyntaxError.MismatchedEnclosingDelimiter;

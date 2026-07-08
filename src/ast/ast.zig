@@ -35,13 +35,9 @@ const Function = struct {
     name: []const u8,
     ret_type: ?TokenType,
     parameters: ?[]Expression,
-    body: ?[]Block
+    body: ?[]Statement
 };
 
-const Block = union(enum) {
-    stat: Statement,
-    expr: Expression,
-};
 
 const Parser = struct {
     tokens: []const Token,
@@ -73,10 +69,11 @@ const Parser = struct {
         const current = self.peek();
 
         if (current) |curr| {
-            if (curr.tok_type == expected) {
+            if (curr.is_type(expected)) {
                 return self.advance();
             }
-            const buf = try std.fmt.bufPrint(std.Io.File.stderr(), "Expected: {any}, Actual: {any}", .{});
+            var buf: []u8 = self.allocator.alloc(u8, 1024);
+            buf = try std.fmt.bufPrint(buf, "Expected: {any}, Actual: {any}", .{});
             diag.* = .{
                 .line = curr.line,
                 .char = curr.char,

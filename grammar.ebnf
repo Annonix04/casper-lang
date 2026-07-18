@@ -1,1 +1,23 @@
 ----NOT the actual grammar. Just messing around with the syntax.
+
+program ::= 
+	directive
+	| proc_decl
+	| const_decl
+	;
+
+directive ::= "@" ident "(" string ")" ";" ;
+
+ident ::= ( "_" | "a"..."z" | "A"..."Z" ) { "_" | "a"..."z" | "A"..."Z" | 0...9 } ;
+
+const_decl ::= ident ":" [ type ] "=" expression ";" ;
+
+var_decl ::= "var" ident [ ":" type ] "=" expression ";" ;
+
+proc_decl ::= "proc" ident "(" { parameter_list } ")" [ ":" type ] block ;
+
+parameter_list ::= parameter { "," parameter } ;
+
+parameter ::= ident ":" type ;
+
+block ::= "{" { statement } "}" ;

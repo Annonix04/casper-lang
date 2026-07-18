@@ -141,9 +141,9 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
         var char_number: usize = 0;
 
         //Token construction
-        var index: usize = 1;
-        while (index < line.len) {
-            const token: Token = switch(line[0]) {
+        while (char_number < line.len) {
+            var index = char_number + 1;
+            const token: Token = switch(line[char_number]) {
                 '0'...'9' => consume_num(line,char_number,&index),
                 'a'...'z', 'A'...'Z', '_' => consume_ident(line,char_number, &index),
                 '"' => consume_string(line,char_number,&index) catch |err| {
@@ -189,7 +189,7 @@ pub fn tokenize(diag: anytype, file_name: []const u8, io: Io, allocator: std.mem
 
             try tokens.append(allocator, token);
 
-            char_number = index + 1;
+            char_number = index;
         }
         line_number += 1;
     }

@@ -12,7 +12,6 @@ const Console = @import("console").Console;
 
 const lexer = @import("Lexer/lexer.zig");
 const Token = lexer.Token;
-const Type = lexer.Type;
 const TokenError = lexer.TokenError;
 const SyntaxError = lexer.SyntaxError;
 
@@ -165,15 +164,21 @@ pub fn parse_args(diag: anytype, args: StringArray, io: Io, allocator: std.mem.A
                     .@"--tokenize", .@"-T" => {
                         if (source.len == 0) return CLIError.ParameterMissing;
                         const tokens = try lexer.tokenize(diag, source, io, allocator);
-
+                        var line: usize = 1;
+                        var col: usize = 1;
                         for(tokens.items) |token| {
-                            if (token.tok_type == .Whitespace
-                                or token.tok_type == .Comment
-                                or token.tok_type == .Newline) {
-
-                                continue;
+                            switch(token) {
+                                .Whitespace => { col += 1; continue; },
+                                .Comment => continue,
+                                .Newline => { line += 1; col = 1; continue; },
+                                else => {}
                             }
-                            console.println("({d}, {d}) [{any}]: {s}", .{token.line, token.char, token.tok_type, token.val});
+                            const val = switch(token) {
+                                inline else => |v| if (@TypeOf(v) == []const u8) v else "" 
+                            };
+                            console.println("({d}, {d}) [{any}]: {s}", .{line, col, std.meta.activeTag(token), val});
+                            
+                            col += if(val.len > 1) val.len else 1;
                         }
                         return;
                     },
